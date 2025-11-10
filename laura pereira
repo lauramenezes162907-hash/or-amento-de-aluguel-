@@ -1,0 +1,237 @@
+import csv
+import tkinter as tk
+from tkinter import ttk, messagebox, filedialog
+
+# --- Funções do Orçamento (mantidas iguais ao código original) ---
+def calcular_valor_mensal(orcamento):
+    """Calcula o valor mensal do aluguel com base nas informações do dicionário."""
+    tipo = orcamento['tipo']
+    quartos = orcamento['quartos']
+    tem_garagem = orcamento['tem_garagem']
+    vagas_garagem = orcamento['vagas_garagem']
+    tem_estacionamento = orcamento['tem_estacionamento']
+    vagas_estacionamento = orcamento['vagas_estacionamento']
+    tem_filhos = orcamento['tem_filhos']
+
+    valor_base = 0
+
+    if tipo == 'apartamento':
+        valor_base = 700.00
+        if quartos == 2:
+            valor_base += 200.00
+    elif tipo == 'casa':
+        valor_base = 900.00
+        if quartos == 2:
+            valor_base += 250.00
+    elif tipo == 'estudio':
+        valor_base = 1200.00
+
+    if tem_garagem:
+        valor_base += vagas_garagem * 300.00
+
+    if tem_estacionamento:
+        valor_base += 250.00 # 2 vagas inclusas
+        if vagas_estacionamento > 2:
+            valor_base += (vagas_estacionamento - 2) * 60.00
+
+    if tipo == 'apartamento' and not tem_filhos:
+        valor_base *= 0.95
+
+    return valor_base
+
+def gerar_csv_parcelas(valor_mensal, nome_arquivo="parcelas_orcamento.csv"):
+    """Gera um arquivo CSV com as 12 parcelas do aluguel."""
+    with open(nome_arquivo, mode='w', newline='', encoding='utf-8') as file:
+        writer = csv.writer(file)
+        writer.writerow(["Parcela", "Valor (R$)"]) # Cabeçalho
+        for i in range(1, 13):
+            writer.writerow([f"Parcela {i}", f"{valor_mensal:.2f}"])
+    print(f"\nArquivo CSV '{nome_arquivo}' gerado com sucesso!")
+    messagebox.showinfo("Sucesso", f"Arquivo CSV '{nome_arquivo}' gerado com sucesso!")
+
+# --- Classe da Interface Gráfica (com novo layout em grade 3 colunas) ---
+class OrcamentoApp:
+    def _init_(self, root):
+        self.root = root
+        self.root.title("Imobiliária R.M - Geração de Orçamento")
+        self.root.geometry("700x750") # Ajuste o tamanho conforme necessário
+
+        # Estilo ttk
+        self.style = ttk.Style()
+        # self.style.theme_use('clam') # Descomente para tentar um tema diferente
+
+        # Variáveis para armazenar os dados da interface
+        self.tipo_var = tk.StringVar(value="")
+        self.quartos_var = tk.StringVar(value="1")
+        self.tem_garagem_var = tk.BooleanVar(value=False)
+        self.vagas_garagem_var = tk.IntVar(value=1)
+        self.tem_estacionamento_var = tk.BooleanVar(value=False)
+        self.vagas_estacionamento_var = tk.IntVar(value=2)
+        self.tem_filhos_var = tk.BooleanVar(value=True)
+
+        # Widgets da interface
+        self.create_widgets()
+
+    def create_widgets(self):
+        # Frame principal com padding
+        main_frame = ttk.Frame(self.root, padding="20 20 20 20")
+        main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+
+        # Configuração de pesos para expansão
+        self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(0, weight=1)
+        # main_frame.columnconfigure(0, weight=1) # Não é estritamente necessário com grid 3 colunas
+        # main_frame.columnconfigure(1, weight=1)
+        # main_frame.columnconfigure(2, weight=1)
+
+        # Título
+        title_label = ttk.Label(main_frame, text="Imobiliária R.M - Geração de Orçamento", font=("Arial", 16, "bold"))
+        title_label.grid(row=0, column=0, columnspan=3, pady=(0, 20))
+
+        # Linha 1: Tipo de Imóvel
+        ttk.Label(main_frame, text="Tipo de Imóvel:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=5)
+        self.tipo_combo = ttk.Combobox(main_frame, textvariable=self.tipo_var, values=["apartamento", "casa", "estudio"], state="readonly", width=15)
+        self.tipo_combo.grid(row=1, column=1, sticky=(tk.W, tk.E), columnspan=2, pady=5)
+        self.tipo_combo.bind("<<ComboboxSelected>>", self.on_tipo_change)
+
+        # Linha 2: Quartos (inicialmente escondido)
+        self.quartos_frame = ttk.Frame(main_frame)
+        ttk.Label(self.quartos_frame, text="Número de Quartos:").pack(side=tk.LEFT, padx=(0, 5))
+        quartos_combo = ttk.Combobox(self.quartos_frame, textvariable=self.quartos_var, values=["1", "2"], state="readonly", width=10)
+        quartos_combo.pack(side=tk.LEFT)
+        self.quartos_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), padx=(0, 5), pady=5)
+        self.quartos_frame.grid_remove() # Esconde inicialmente
+
+        # Linha 2: Filhos (inicialmente escondido)
+        self.filhos_frame = ttk.Frame(main_frame)
+        ttk.Checkbutton(self.filhos_frame, text="Sem filhos (Desconto 5% AP)", variable=self.tem_filhos_var).pack(side=tk.LEFT)
+        self.filhos_frame.grid(row=2, column=1, sticky=(tk.W, tk.E), columnspan=2, padx=(5, 0), pady=5)
+        self.filhos_frame.grid_remove() # Esconde inicialmente
+
+        # Linha 3: Garagem (inicialmente escondido)
+        self.garagem_frame = ttk.Frame(main_frame)
+        ttk.Checkbutton(self.garagem_frame, text="Incluir Garagem?", variable=self.tem_garagem_var).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Label(self.garagem_frame, text="Vagas (Padrão 1):").pack(side=tk.LEFT, padx=(0, 5))
+        vagas_gar_spinbox = tk.Spinbox(self.garagem_frame, from_=1, to=10, textvariable=self.vagas_garagem_var, width=5, state="readonly")
+        vagas_gar_spinbox.pack(side=tk.LEFT)
+        self.garagem_frame.grid(row=3, column=0, sticky=(tk.W, tk.E), columnspan=3, pady=5)
+        self.garagem_frame.grid_remove() # Esconde inicialmente
+
+        # Linha 4: Estacionamento (inicialmente escondido)
+        self.estacionamento_frame = ttk.Frame(main_frame)
+        ttk.Checkbutton(self.estacionamento_frame, text="Incluir Estacionamento?", variable=self.tem_estacionamento_var).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Label(self.estacionamento_frame, text="Vagas (Mín 2):").pack(side=tk.LEFT, padx=(0, 5))
+        vagas_est_spinbox = tk.Spinbox(self.estacionamento_frame, from_=2, to=20, textvariable=self.vagas_estacionamento_var, width=5, state="readonly")
+        vagas_est_spinbox.pack(side=tk.LEFT)
+        self.estacionamento_frame.grid(row=4, column=0, sticky=(tk.W, tk.E), columnspan=3, pady=5)
+        self.estacionamento_frame.grid_remove() # Esconde inicialmente
+
+        # Linha 5: Botão Calcular
+        self.calc_button = ttk.Button(main_frame, text="Calcular Orçamento", command=self.calcular_e_exibir)
+        self.calc_button.grid(row=5, column=0, columnspan=3, pady=20)
+
+        # Linha 6: Resultado (inicialmente escondido)
+        self.result_frame = ttk.LabelFrame(main_frame, text="Resultado", padding="10 10 10 10")
+        self.result_text = tk.Text(self.result_frame, height=10, width=60, state="disabled", wrap=tk.WORD)
+        self.result_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        scrollbar = ttk.Scrollbar(self.result_frame, orient="vertical", command=self.result_text.yview)
+        scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        self.result_text.config(yscrollcommand=scrollbar.set)
+        self.result_frame.columnconfigure(0, weight=1)
+        self.result_frame.rowconfigure(0, weight=1)
+        self.result_frame.grid(row=6, column=0, columnspan=3, sticky=(tk.W, tk.E, tk.N, tk.S), pady=10)
+        self.result_frame.grid_remove() # Esconde inicialmente
+
+        # Linha 7: Botão Gerar CSV (inicialmente escondido)
+        self.csv_button = ttk.Button(main_frame, text="Gerar Arquivo CSV", command=self.gerar_csv_interface)
+        self.csv_button.grid(row=7, column=0, columnspan=3, pady=(0, 20))
+        self.csv_button.grid_remove() # Esconde inicialmente
+
+        # Configuração de pesos para expansão dentro do main_frame
+        main_frame.rowconfigure(6, weight=1) # Expande o frame de resultado
+
+    def on_tipo_change(self, event):
+        """Função chamada quando o tipo de imóvel é alterado."""
+        tipo = self.tipo_var.get()
+
+        # Esconde todos os frames dependentes
+        self.quartos_frame.grid_remove()
+        self.garagem_frame.grid_remove()
+        self.estacionamento_frame.grid_remove()
+        self.filhos_frame.grid_remove()
+
+        # Mostra os frames relevantes
+        if tipo in ['apartamento', 'casa']:
+            self.quartos_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), padx=(0, 5), pady=5)
+            self.filhos_frame.grid(row=2, column=1, sticky=(tk.W, tk.E), columnspan=2, padx=(5, 0), pady=5)
+            self.garagem_frame.grid(row=3, column=0, sticky=(tk.W, tk.E), columnspan=3, pady=5)
+        elif tipo == 'estudio':
+            self.estacionamento_frame.grid(row=4, column=0, sticky=(tk.W, tk.E), columnspan=3, pady=5)
+
+    def calcular_e_exibir(self):
+        """Obtém os dados da interface, calcula e exibe o resultado."""
+        if not self.tipo_var.get():
+            messagebox.showwarning("Erro", "Por favor, selecione o tipo de imóvel.")
+            return
+
+        orcamento = {
+            'tipo': self.tipo_var.get(),
+            'quartos': int(self.quartos_var.get()) if self.tipo_var.get() in ['apartamento', 'casa'] else 0,
+            'tem_garagem': self.tem_garagem_var.get(),
+            'vagas_garagem': self.vagas_garagem_var.get() if self.tem_garagem_var.get() else 0,
+            'tem_estacionamento': self.tem_estacionamento_var.get(),
+            'vagas_estacionamento': self.vagas_estacionamento_var.get() if self.tem_estacionamento_var.get() else 0,
+            'tem_filhos': self.tem_filhos_var.get()
+        }
+
+        valor_mensal = calcular_valor_mensal(orcamento)
+
+        # Formatar o resultado para exibição
+        resultado_str = f"--- Orçamento Gerado ---\n"
+        resultado_str += f"Tipo de Imóvel: {orcamento['tipo'].capitalize()}\n"
+        if orcamento['tipo'] in ['apartamento', 'casa']:
+            resultado_str += f"Número de Quartos: {orcamento['quartos']}\n"
+        resultado_str += f"Tem Garagem: {'Sim' if orcamento['tem_garagem'] else 'Não'}\n"
+        if orcamento['tem_garagem']:
+            resultado_str += f"Vagas de Garagem: {orcamento['vagas_garagem']}\n"
+        resultado_str += f"Tem Estacionamento: {'Sim' if orcamento['tem_estacionamento'] else 'Não'}\n"
+        if orcamento['tem_estacionamento']:
+            resultado_str += f"Vagas de Estacionamento: {orcamento['vagas_estacionamento']}\n"
+        resultado_str += f"Tem Filhos (Desconto se não para apartamentos): {'Sim' if orcamento['tem_filhos'] else 'Não'}\n"
+        resultado_str += f"\nValor Mensal do Aluguel: R$ {valor_mensal:.2f}\n"
+        resultado_str += f"Valor Total do Contrato: R$ 2000.00\n"
+        resultado_str += f"Valor do Contrato (até 5x): R$ {2000.00 / 5:.2f} por parcela\n"
+
+        # Exibir no widget Text
+        self.result_text.config(state="normal")
+        self.result_text.delete(1.0, tk.END) # Limpa o texto anterior
+        self.result_text.insert(tk.END, resultado_str)
+        self.result_text.config(state="disabled")
+
+        # Armazena o valor calculado para uso no CSV
+        self.valor_mensal_calculado = valor_mensal
+
+        # Mostra o frame de resultado e o botão CSV
+        self.result_frame.grid()
+        self.csv_button.grid()
+
+    def gerar_csv_interface(self):
+        """Função para gerar o CSV quando o botão é clicado."""
+        if hasattr(self, 'valor_mensal_calculado'):
+            # Abre um diálogo para o usuário escolher onde salvar o arquivo
+            nome_arquivo = filedialog.asksaveasfilename(
+                defaultextension=".csv",
+                filetypes=[("Arquivos CSV", ".csv"), ("Todos os arquivos", ".*")],
+                initialfile="parcelas_orcamento.csv"
+            )
+            if nome_arquivo: # Se o usuário não cancelar
+                gerar_csv_parcelas(self.valor_mensal_calculado, nome_arquivo)
+        else:
+            messagebox.showwarning("Erro", "Por favor, calcule o orçamento primeiro antes de gerar o CSV.")
+
+
+# --- Função Principal para rodar a Interface ---
+if _name_ == "_main_":
+    root = tk.Tk()
+    app = OrcamentoApp(root)
+    root.mainloop() # Inicia o loop principal da interface
